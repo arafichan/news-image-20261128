@@ -18,6 +18,7 @@
 //   MAKEFUN_OUTPUT_DIR=out node main.ts
 
 import { copyFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 // The output directory is created when it does not exist yet, so the program
@@ -28,8 +29,14 @@ const src = new URL('./entry.png', import.meta.url);
 const dest = join(outDir, 'entry.png');
 copyFileSync(src, dest);
 // Verify the copy landed whole: a truncated write must fail loudly, not silently.
+// Then compare sha256 digests, so even a same-size corruption (a swapped or
+// bit-flipped copy) fails here instead of reaching the judge.
 if (statSync(src).size !== statSync(dest).size) {
   throw new Error(`entry.png copy incomplete: ${statSync(dest).size} of ${statSync(src).size} bytes`);
+}
+const digest = (p: string) => createHash('sha256').update(readFileSync(p)).digest('hex');
+if (digest(src) !== digest(dest)) {
+  throw new Error(`entry.png copy sha256 mismatch: ${digest(dest)} != ${digest(src)}`);
 }
 // Verify the copied file is really the 1024x1024 PNG the gate expects: check
 // the PNG signature and the IHDR width/height, so a corrupt or swapped file
